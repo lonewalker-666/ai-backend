@@ -60,6 +60,10 @@ describe('Integration Tests', () => {
       const spec = JSON.parse(response.body);
       expect(spec.openapi).toBe('3.0.0');
       expect(spec.info.title).toBe('GPT Clone API');
+    //   expect(response.statusCode).toBe(200);
+    // const spec = JSON.parse(response.body);
+    // expect(spec.swagger).toBe('2.0'); // Changed from openapi to swagger
+    // expect(spec.info.title).toBe('GPT Clone API');
     });
   });
 });

@@ -42,7 +42,9 @@ await fastify.register(cors, {
   origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN,
 });
 
-// Swagger (OpenAPI) — exposeRoute so /documentation/json exists for tests
+
+// Swagger (OpenAPI) configuration
+// Alternative simpler approach
 await fastify.register(swagger, {
   openapi: {
     openapi: '3.0.0',
@@ -51,15 +53,12 @@ await fastify.register(swagger, {
       description: 'Production-ready backend for GPT-clone app',
       version: '1.0.0',
     },
-    servers: [
-      {
-        url: `http://localhost:${env.PORT}`,
-        description: 'Development server',
-      },
-    ],
   },
-  routePrefix: '/documentation', // Add this option
+  hideUntagged: true,
+  // exposeRoute: true,
 });
+
+// Skip swagger-ui registration for now to test if the JSON endpoint works
 
 // Swagger UI mounted at /documentation
 await fastify.register(swaggerUI, {
@@ -68,8 +67,8 @@ await fastify.register(swaggerUI, {
     docExpansion: 'full',
     deepLinking: false,
   },
+  staticCSP: true,
 });
-
 // ──────────────────────────────────────────────
 // Rate limiting middleware for API routes only
 fastify.addHook('preHandler', async (request, reply) => {
