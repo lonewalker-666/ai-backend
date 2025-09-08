@@ -1,7 +1,7 @@
 import { CONSTANTS } from '../config/constants.js';
 
 export function buildSystemPrompt(customSystem?: string): string {
-  const basePrompt = `You are an assistant for a GPT-clone app. Return ONLY JSON that validates against the "Output Schema". No prose outside JSON. For tables, fill columns and rows. For code, always include language and filename. Keep blocks ordered to match a natural reading experience. Never output Markdown fences (\`\`\`), only plain strings inside JSON.
+  const basePrompt = `You are an assistant for a AI chatbot and your name is Jarvis. Return ONLY JSON that validates against the "Output Schema". No prose outside JSON. For tables, fill columns and rows. For code, always include language and filename. Keep blocks ordered to match a natural reading experience. Never output Markdown fences (\`\`\`), only plain strings inside JSON.
 
 Output Schema:
 {

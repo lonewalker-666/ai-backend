@@ -2,21 +2,29 @@ import { FastifyInstance } from 'fastify';
 import { chatService } from '../services/chatService.js';
 import { createChatSchema, paginationSchema } from '../schemas/io.js';
 import { z } from 'zod';
+import { zodToJsonSchema } from 'zod-to-json-schema';
 
-// Infer types from your existing Zod schemas
+// Types only
 type CreateChatBody = z.infer<typeof createChatSchema>;
 type PageQuery = z.infer<typeof paginationSchema>;
 type ChatIdParams = { chatId: string };
 
+// 👇 Inline JSON Schemas (no $ref at root)
+const createChatBodyJson = zodToJsonSchema(createChatSchema, {
+  name: 'CreateChatBody',
+  $refStrategy: 'none',
+});
+const paginationJson = zodToJsonSchema(paginationSchema, {
+  name: 'Pagination',
+  $refStrategy: 'none',
+});
+
 export async function chatRoutes(fastify: FastifyInstance) {
-  // Create new chat
-  fastify.post<{
-    Body: CreateChatBody;
-  }>(
+  fastify.post<{ Body: CreateChatBody }>(
     '/chats',
     {
       schema: {
-        body: createChatSchema as unknown, // keep using your Zod schema at runtime
+        body: createChatBodyJson as any,
         response: {
           200: {
             type: 'object',
@@ -25,6 +33,8 @@ export async function chatRoutes(fastify: FastifyInstance) {
               title: { type: 'string' },
               createdAt: { type: 'string' },
             },
+            required: ['chatId', 'title', 'createdAt'],
+            additionalProperties: false,
           },
         },
       },
@@ -35,14 +45,11 @@ export async function chatRoutes(fastify: FastifyInstance) {
     }
   );
 
-  // List chats
-  fastify.get<{
-    Querystring: PageQuery;
-  }>(
+  fastify.get<{ Querystring: PageQuery }>(
     '/chats',
     {
       schema: {
-        querystring: paginationSchema as unknown,
+        querystring: paginationJson as any,
         response: {
           200: {
             type: 'object',
@@ -57,10 +64,15 @@ export async function chatRoutes(fastify: FastifyInstance) {
                     updatedAt: { type: 'string' },
                     lastMessage: { type: 'string' },
                   },
+                  required: ['id', 'title', 'updatedAt', 'lastMessage'],
+                  additionalProperties: false,
                 },
               },
+              // optional string (omit when no next page)
               nextCursor: { type: 'string' },
             },
+            required: ['items'],
+            additionalProperties: false,
           },
         },
       },
@@ -71,11 +83,7 @@ export async function chatRoutes(fastify: FastifyInstance) {
     }
   );
 
-  // Get chat messages
-  fastify.get<{
-    Params: ChatIdParams;
-    Querystring: PageQuery;
-  }>(
+  fastify.get<{ Params: ChatIdParams; Querystring: PageQuery }>(
     '/chats/:chatId/messages',
     {
       schema: {
@@ -83,8 +91,9 @@ export async function chatRoutes(fastify: FastifyInstance) {
           type: 'object',
           properties: { chatId: { type: 'string' } },
           required: ['chatId'],
+          additionalProperties: false,
         },
-        querystring: paginationSchema as unknown,
+        querystring: paginationJson as any,
       },
     },
     async (request) => {
@@ -94,10 +103,7 @@ export async function chatRoutes(fastify: FastifyInstance) {
     }
   );
 
-  // Delete chat
-  fastify.delete<{
-    Params: ChatIdParams;
-  }>(
+  fastify.delete<{ Params: ChatIdParams }>(
     '/chats/:chatId',
     {
       schema: {
@@ -105,11 +111,14 @@ export async function chatRoutes(fastify: FastifyInstance) {
           type: 'object',
           properties: { chatId: { type: 'string' } },
           required: ['chatId'],
+          additionalProperties: false,
         },
         response: {
           200: {
             type: 'object',
             properties: { ok: { type: 'boolean' } },
+            required: ['ok'],
+            additionalProperties: false,
           },
         },
       },

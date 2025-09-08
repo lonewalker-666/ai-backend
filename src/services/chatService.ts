@@ -39,7 +39,7 @@ export class ChatService {
         id: chat.id,
         title: chat.title,
         updatedAt: chat.updatedAt,
-        lastMessage: chat.messages[0]?.rawText?.slice(0, 100),
+        lastMessage: chat.messages[0]?.rawText?.slice(0, 100) || "",
       })),
       nextCursor: hasMore ? items[items.length - 1].id : undefined,
     };
@@ -47,6 +47,7 @@ export class ChatService {
 
   async getChatMessages(chatId: string, limit: number = 50, cursor?: string) {
     const chat = await prisma.chat.findUnique({ where: { id: chatId } });
+    console.log(chat,"chat");
     if (!chat) {
       throw new AppError(errorCodes.CHAT_NOT_FOUND, 'Chat not found', 404);
     }

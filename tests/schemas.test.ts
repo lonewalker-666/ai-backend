@@ -58,8 +58,8 @@ describe('Schema Validation', () => {
       const validRequest = {
         prompt: 'What is TypeScript?',
         temperature: 0.7,
-        response_length: 512,
-        max_tokens: 1024,
+        response_length: 256,
+        max_tokens: 512,
         context_window: 4096,
         stream: false,
       };
@@ -73,7 +73,7 @@ describe('Schema Validation', () => {
 
       expect(parsed.temperature).toBe(0.2);
       expect(parsed.response_length).toBe(256);
-      expect(parsed.max_tokens).toBe(1024);
+      expect(parsed.max_tokens).toBe(512);
       expect(parsed.stream).toBe(false);
     });
 

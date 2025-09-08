@@ -52,7 +52,7 @@ export class MessageService {
         content: msg.rawText,
       })),
     ];
-
+   console.log(aiMessages,"aiMessages");
     // Persist user message
     await prisma.message.create({
       data: {

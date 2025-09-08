@@ -27,6 +27,13 @@ export class AIClient {
     });
   }
 
+  private getLastUser(messages: ChatMessage[]) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'user') return messages[i];
+    }
+    return null;
+  }
+
   async chat(params: {
     messages: ChatMessage[];
     temperature: number;
@@ -34,30 +41,52 @@ export class AIClient {
     stream?: boolean;
   }): Promise<ChatResponse> {
     try {
-      const response = await this.client.chat.completions.create({
+      // --- First attempt: no response_format (Ollama shim + many OSS models dislike it)
+      const primary = await this.client.chat.completions.create({
         model: CONSTANTS.MODEL,
         messages: params.messages,
         temperature: params.temperature,
         max_tokens: params.max_tokens,
-        response_format: { type: 'json_object' },
+        // response_format: { type: 'json_object' }, // <-- remove
+        stream: false,
       });
 
-      const choice = response.choices[0];
-      if (!choice?.message?.content) {
-        throw new AppError(errorCodes.AI_SERVICE_ERROR, 'No response from AI service');
+      let choice = primary.choices?.[0];
+      let text = choice?.message?.content?.trim() ?? '';
+
+      // --- Fallback: if empty, retry with a simplified prompt & last user only
+      if (!text) {
+        const lastUser = this.getLastUser(params.messages);
+        const simplified = await this.client.chat.completions.create({
+          model: CONSTANTS.MODEL,
+          messages: [
+            // { role: 'system', content: 'Respond with plain helpful text.' },
+            ...(lastUser ? [lastUser] : []),
+          ],
+          temperature: params.temperature,
+          max_tokens: params.max_tokens,
+          stream: false,
+        });
+        choice = simplified.choices?.[0];
+        text = choice?.message?.content?.trim() ?? '';
+      }
+
+      if (!text) {
+        // surface a clean error that your controller can map to 502/Bad Gateway, not 400
+        throw new AppError(errorCodes.AI_SERVICE_ERROR, 'Model returned empty content');
       }
 
       return {
-        content: choice.message.content,
+        content: text,
         usage: {
-          prompt_tokens: response.usage?.prompt_tokens || 0,
-          completion_tokens: response.usage?.completion_tokens || 0,
-          total_tokens: response.usage?.total_tokens || 0,
+          prompt_tokens: (primary.usage?.prompt_tokens ?? 0),
+          completion_tokens: (primary.usage?.completion_tokens ?? 0),
+          total_tokens: (primary.usage?.total_tokens ?? 0),
         },
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError(errorCodes.AI_SERVICE_ERROR, `AI service error: ${error}`);
+      throw new AppError(errorCodes.AI_SERVICE_ERROR, `AI service error: ${String(error)}`);
     }
   }
 
@@ -68,12 +97,13 @@ export class AIClient {
     onChunk: (chunk: { deltaText?: string }) => void;
   }): Promise<ChatResponse> {
     try {
+      // Don’t force JSON in streaming; accumulate text and let the caller validate/shape it.
       const stream = await this.client.chat.completions.create({
         model: CONSTANTS.MODEL,
         messages: params.messages,
         temperature: params.temperature,
         max_tokens: params.max_tokens,
-        response_format: { type: 'json_object' },
+        // response_format: { type: 'json_object' }, // <-- remove
         stream: true,
       });
 
@@ -81,12 +111,11 @@ export class AIClient {
       let usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
       for await (const chunk of stream) {
-        const delta = chunk.choices[0]?.delta?.content;
+        const delta = chunk.choices?.[0]?.delta?.content ?? '';
         if (delta) {
           content += delta;
           params.onChunk({ deltaText: delta });
         }
-        
         if (chunk.usage) {
           usage = {
             prompt_tokens: chunk.usage.prompt_tokens || 0,
@@ -96,9 +125,43 @@ export class AIClient {
         }
       }
 
+      if (!content.trim()) {
+        // one quick retry with simplified prompt
+        const lastUser = this.getLastUser(params.messages);
+        const retry = await this.client.chat.completions.create({
+          model: CONSTANTS.MODEL,
+          messages: [
+            // { role: 'system', content: 'Respond with plain helpful text.' },
+            ...(lastUser ? [lastUser] : []),
+          ],
+          temperature: params.temperature,
+          max_tokens: params.max_tokens,
+          stream: true,
+        });
+
+        for await (const chunk of retry) {
+          const delta = chunk.choices?.[0]?.delta?.content ?? '';
+          if (delta) {
+            content += delta;
+            params.onChunk({ deltaText: delta });
+          }
+          if (chunk.usage) {
+            usage = {
+              prompt_tokens: chunk.usage.prompt_tokens || 0,
+              completion_tokens: chunk.usage.completion_tokens || 0,
+              total_tokens: chunk.usage.total_tokens || 0,
+            };
+          }
+        }
+      }
+
+      if (!content.trim()) {
+        throw new AppError(errorCodes.AI_SERVICE_ERROR, 'Model returned empty content (stream)');
+      }
+
       return { content, usage };
     } catch (error) {
-      throw new AppError(errorCodes.AI_SERVICE_ERROR, `AI streaming error: ${error}`);
+      throw new AppError(errorCodes.AI_SERVICE_ERROR, `AI streaming error: ${String(error)}`);
     }
   }
 }

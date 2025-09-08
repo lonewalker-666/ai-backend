@@ -16,6 +16,28 @@ export const askRequestSchema = z.object({
 });
 
 export const paginationSchema = z.object({
-  limit: z.string().transform(Number).default('20'),
+  limit: z.number().min(1).default(20),
   cursor: z.string().optional(),
+});
+
+export const createChatResponse = z.object({
+  chatId: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+});
+
+export const listChatsItem = z.object({
+  id: z.string(),
+  title: z.string(),
+  updatedAt: z.string(),
+  lastMessage: z.string().optional().nullable(),
+});
+
+export const listChatsResponse = z.object({
+  items: z.array(listChatsItem),
+  nextCursor: z.string().optional().nullable(),
+});
+
+export const deleteChatResponse = z.object({
+  ok: z.boolean(),
 });

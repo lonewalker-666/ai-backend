@@ -1,12 +1,16 @@
+// src/index.ts
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import swagger from '@fastify/swagger';
 import swaggerUI from '@fastify/swagger-ui';
 import { RateLimiterMemory } from 'rate-limiter-flexible';
+
 import { env } from './config/env.js';
 import { CONSTANTS } from './config/constants.js';
 import { AppError } from './utils/errors.js';
+
+// Routes
 import { healthRoutes } from './routes/health.js';
 import { chatRoutes } from './routes/chats.js';
 import { askRoutes } from './routes/ask.js';
@@ -23,6 +27,7 @@ const fastify = Fastify({
   },
 });
 
+// ──────────────────────────────────────────────
 // Rate limiting
 const rateLimiter = new RateLimiterMemory({
   keyPrefix: 'rate_limit',
@@ -30,12 +35,14 @@ const rateLimiter = new RateLimiterMemory({
   duration: CONSTANTS.RATE_LIMIT_DURATION,
 });
 
+// ──────────────────────────────────────────────
 // Plugins
 await fastify.register(helmet);
 await fastify.register(cors, {
   origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN,
 });
 
+// Swagger (OpenAPI) — exposeRoute so /documentation/json exists for tests
 await fastify.register(swagger, {
   openapi: {
     openapi: '3.0.0',
@@ -51,22 +58,25 @@ await fastify.register(swagger, {
       },
     ],
   },
+  routePrefix: '/documentation', // Add this option
 });
 
+// Swagger UI mounted at /documentation
 await fastify.register(swaggerUI, {
-  routePrefix: '/docs',
+  routePrefix: '/documentation',
   uiConfig: {
     docExpansion: 'full',
     deepLinking: false,
   },
 });
 
-// Rate limiting middleware
+// ──────────────────────────────────────────────
+// Rate limiting middleware for API routes only
 fastify.addHook('preHandler', async (request, reply) => {
   if (request.url.startsWith('/api/')) {
     try {
       await rateLimiter.consume(request.ip);
-    } catch (rejRes) {
+    } catch {
       reply.status(429).send({
         error: {
           code: 'RATE_LIMIT_EXCEEDED',
@@ -77,6 +87,7 @@ fastify.addHook('preHandler', async (request, reply) => {
   }
 });
 
+// ──────────────────────────────────────────────
 // Error handler
 fastify.setErrorHandler((error, request, reply) => {
   if (error instanceof AppError) {
@@ -86,34 +97,43 @@ fastify.setErrorHandler((error, request, reply) => {
         message: error.message,
       },
     });
-  } else if (error.validation) {
+    return;
+  }
+
+  // AJV validation errors
+  // (Fastify v4 puts details on error.validation)
+  if ((error as any).validation) {
     reply.status(400).send({
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Invalid request data',
-        details: error.validation,
+        details: (error as any).validation,
       },
     });
-  } else {
-    fastify.log.error(error);
-    reply.status(500).send({
-      error: {
-        code: 'INTERNAL_SERVER_ERROR',
-        message: 'An unexpected error occurred',
-      },
-    });
+    return;
   }
+
+  // Fallback
+  fastify.log.error(error);
+  reply.status(500).send({
+    error: {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'An unexpected error occurred',
+    },
+  });
 });
 
+// ──────────────────────────────────────────────
 // Routes
 await fastify.register(healthRoutes);
 await fastify.register(chatRoutes, { prefix: '/api' });
 await fastify.register(askRoutes, { prefix: '/api' });
 
-// Start server
+// ──────────────────────────────────────────────
+// Start server (skipped during tests)
 const start = async () => {
   try {
-    await fastify.listen({ port: env.PORT, host: '0.0.0.0' });
+    await fastify.listen({ port: env.PORT, host: '127.0.0.1' });
     fastify.log.info(`Server listening on port ${env.PORT}`);
   } catch (err) {
     fastify.log.error(err);
