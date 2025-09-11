@@ -40,6 +40,9 @@ const rateLimiter = new RateLimiterMemory({
 await fastify.register(helmet);
 await fastify.register(cors, {
   origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
 });
 
 
@@ -49,8 +52,8 @@ await fastify.register(swagger, {
   openapi: {
     openapi: '3.0.0',
     info: {
-      title: 'GPT Clone API',
-      description: 'Production-ready backend for GPT-clone app',
+      title: 'Jarvis API',
+      description: 'Production-ready backend for Jarvis app',
       version: '1.0.0',
     },
   },

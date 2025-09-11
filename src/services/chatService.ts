@@ -66,7 +66,7 @@ export class ChatService {
     return {
       items: items.map(msg => ({
         ...msg,
-        content: JSON.parse(msg.content),
+        content: msg.role === 'user' ? msg.rawText : JSON.parse(msg.content),
       })),
       nextCursor: hasMore ? messages[limit - 1].id : undefined,
     };

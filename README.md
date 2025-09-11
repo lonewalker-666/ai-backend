@@ -1,6 +1,6 @@
-# GPT Clone Backend
+# Jarvis Backend
 
-A production-ready TypeScript backend service that powers a GPT-clone application with chat history, AI integration, and streaming support.
+A production-ready TypeScript backend service that powers a Jarvis application with chat history, AI integration, and streaming support.
 
 ## Features
 
@@ -27,7 +27,7 @@ A production-ready TypeScript backend service that powers a GPT-clone applicatio
 1. Clone and install dependencies:
 ```bash
 git clone <repository-url>
-cd gpt-clone-backend
+cd ai-backend
 npm install
 ```
 

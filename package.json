@@ -1,7 +1,7 @@
 {
-  "name": "gpt-clone-backend",
+  "name": "ai-backend",
   "version": "1.0.0",
-  "description": "Production-ready TypeScript backend for GPT-clone app",
+  "description": "Production-ready TypeScript backend for Jarvis app",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {

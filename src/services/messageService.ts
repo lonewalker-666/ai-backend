@@ -1,13 +1,13 @@
-import { prisma } from '../db/client.js';
-import { aiClient } from '../ai/aiClient.js';
-import { buildSystemPrompt } from '../ai/promptBuilder.js';
-import { fitHistory, countTokens } from '../ai/tokenCounter.js';
-import { outputSchema, OutputSchema } from '../schemas/output.js';
-import { AppError, errorCodes } from '../utils/errors.js';
-import { SSEStream } from '../utils/sse.js';
+import { prisma } from "../db/client.js";
+import { aiClient } from "../ai/aiClient.js";
+import { buildSystemPrompt } from "../ai/promptBuilder.js";
+import { fitHistory, countTokens } from "../ai/tokenCounter.js";
+import { outputSchema, OutputSchema } from "../schemas/output.js";
+import { AppError, errorCodes } from "../utils/errors.js";
+import { SSEStream } from "../utils/sse.js";
 
 // --- Added: helper type for the combined usage shape
-type CombinedUsage = OutputSchema['usage'] & {
+type CombinedUsage = OutputSchema["usage"] & {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -24,40 +24,61 @@ export class MessageService {
     system?: string;
     stream?: boolean;
     sseStream?: SSEStream;
-  }): Promise<OutputSchema & { usage: { promptTokens: number; completionTokens: number; totalTokens: number } }> {
+  }): Promise<
+    OutputSchema & {
+      usage: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+      };
+    }
+  > {
+    const chat = await prisma.chat.findUnique({
+      where: { id: params?.chatId || "" },
+    });
+    console.log(chat, "chat");  
+    if (!chat) {
+      throw new AppError(errorCodes.CHAT_NOT_FOUND, "Chat not found", 404);
+    }
     // Get chat history
     const history = await prisma.message.findMany({
       where: { chatId: params.chatId },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: "asc" },
       select: { role: true, content: true, rawText: true },
+      take: 5,
     });
 
     // Create user message
     const userMessage = {
-      role: 'user' as const,
+      role: "user" as const,
       content: params.prompt,
       rawText: params.prompt,
     };
 
     // Build message history with token limits
     const messages = [...history, userMessage];
-    const fittedHistory = fitHistory(messages, params.context_window, params.max_tokens);
+    const fittedHistory = fitHistory(
+      messages,
+      params.context_window,
+      params.max_tokens
+    );
 
     // Build system prompt and AI messages
     const systemPrompt = buildSystemPrompt(params.system);
     const aiMessages = [
-      { role: 'system' as const, content: systemPrompt },
-      ...fittedHistory.map((msg) => ({
-        role: msg.role as 'user' | 'assistant',
-        content: msg.rawText,
-      })),
+      { role: "system" as const, content: systemPrompt },
+      // ...fittedHistory.map((msg) => ({
+      //   role: msg.role as "user" | "assistant",
+      //   content: msg.rawText,
+      // })),
+      userMessage
     ];
-   console.log(aiMessages,"aiMessages");
+    console.log(aiMessages, "aiMessages");
     // Persist user message
     await prisma.message.create({
       data: {
         chatId: params.chatId,
-        role: 'user',
+        role: "user",
         content: JSON.stringify({ text: params.prompt }),
         rawText: params.prompt,
         tokensIn: countTokens(params.prompt),
@@ -76,11 +97,12 @@ export class MessageService {
       };
 
       if (params.stream && params.sseStream) {
+        // Stream response
         response = await aiClient.chatStream({
           messages: aiMessages,
           temperature: params.temperature,
           max_tokens: params.max_tokens,
-          onChunk: (chunk: unknown) => params.sseStream!.write('chunk', chunk),
+          onChunk: (chunk: unknown) => params.sseStream!.write("chunk", chunk),
         });
       } else {
         response = await aiClient.chat({
@@ -99,11 +121,11 @@ export class MessageService {
         // Retry once with correction prompt
         const correctionMessages = [
           ...aiMessages,
-          { role: 'assistant' as const, content: response.content },
+          { role: "assistant" as const, content: response.content },
           {
-            role: 'user' as const,
+            role: "user" as const,
             content:
-              'That response was not valid JSON. Please provide a valid JSON response that matches the Output Schema exactly.',
+              "That response was not valid JSON. Please provide a valid JSON response that matches the Output Schema exactly.",
           },
         ];
 
@@ -112,12 +134,19 @@ export class MessageService {
           temperature: 0.1,
           max_tokens: params.max_tokens,
         });
-
+        console.log(retryResponse, "retryResponse");
         try {
+          console.log("Retrying JSON parse with correction prompt...");
+          console.log(retryResponse.content, "retryResponse.content");
           const retryJson = JSON.parse(retryResponse.content);
+          console.log(retryJson, "retryResponse");
           parsedResponse = outputSchema.parse(retryJson);
+          console.log(parsedResponse, "parsedResponse");
         } catch {
-          throw new AppError(errorCodes.INVALID_OUTPUT, 'AI failed to produce valid JSON output');
+          throw new AppError(
+            errorCodes.INVALID_OUTPUT,
+            "AI failed to produce valid JSON output"
+          );
         }
       }
 
@@ -135,7 +164,7 @@ export class MessageService {
       await prisma.message.create({
         data: {
           chatId: params.chatId,
-          role: 'assistant',
+          role: "assistant",
           content: JSON.stringify(parsedResponse),
           rawText: response.content,
           tokensIn: 0,
@@ -165,7 +194,10 @@ export class MessageService {
       };
     } catch (error) {
       if (error instanceof AppError) throw error;
-      throw new AppError(errorCodes.AI_SERVICE_ERROR, `Failed to process AI request: ${error}`);
+      throw new AppError(
+        errorCodes.AI_SERVICE_ERROR,
+        `Failed to process AI request: ${error}`
+      );
     }
   }
 }
