@@ -1,10 +1,11 @@
 import { prisma } from "../db/client.js";
 import { aiClient } from "../ai/aiClient.js";
 import { buildSystemPrompt } from "../ai/promptBuilder.js";
-import { fitHistory, countTokens } from "../ai/tokenCounter.js";
-import { outputSchema, OutputSchema } from "../schemas/output.js";
+import { fitHistory } from "../ai/tokenCounter.js";
+import { OutputSchema } from "../schemas/output.js";
 import { AppError, errorCodes } from "../utils/errors.js";
 import { SSEStream } from "../utils/sse.js";
+import { transformGptResponse } from "../ai/responseBuilder.js";
 
 // --- Added: helper type for the combined usage shape
 type CombinedUsage = OutputSchema["usage"] & {
@@ -36,16 +37,16 @@ export class MessageService {
     const chat = await prisma.chat.findUnique({
       where: { id: params?.chatId || "" },
     });
-    console.log(chat, "chat");  
+    console.log(chat, "chat");
     if (!chat) {
       throw new AppError(errorCodes.CHAT_NOT_FOUND, "Chat not found", 404);
     }
     // Get chat history
     const history = await prisma.message.findMany({
-      where: { chatId: params.chatId },
+      where: { chatId: params.chatId},
       orderBy: { createdAt: "asc" },
       select: { role: true, content: true, rawText: true },
-      take: 5,
+      // take: 5,
     });
 
     // Create user message
@@ -67,24 +68,13 @@ export class MessageService {
     const systemPrompt = buildSystemPrompt(params.system);
     const aiMessages = [
       { role: "system" as const, content: systemPrompt },
-      // ...fittedHistory.map((msg) => ({
-      //   role: msg.role as "user" | "assistant",
-      //   content: msg.rawText,
-      // })),
-      userMessage
+      ...fittedHistory.map((msg) => ({
+        role: msg.role as "user" | "assistant",
+        content: msg.rawText,
+      })),
     ];
     console.log(aiMessages, "aiMessages");
-    // Persist user message
-    await prisma.message.create({
-      data: {
-        chatId: params.chatId,
-        role: "user",
-        content: JSON.stringify({ text: params.prompt }),
-        rawText: params.prompt,
-        tokensIn: countTokens(params.prompt),
-        tokensOut: 0,
-      },
-    });
+
 
     try {
       let response: {
@@ -115,8 +105,8 @@ export class MessageService {
       // Parse and validate response
       let parsedResponse: OutputSchema;
       try {
-        const rawJson = JSON.parse(response.content);
-        parsedResponse = outputSchema.parse(rawJson);
+        const result = transformGptResponse(response.content);
+        parsedResponse = result;
       } catch {
         // Retry once with correction prompt
         const correctionMessages = [
@@ -136,12 +126,8 @@ export class MessageService {
         });
         console.log(retryResponse, "retryResponse");
         try {
-          console.log("Retrying JSON parse with correction prompt...");
-          console.log(retryResponse.content, "retryResponse.content");
-          const retryJson = JSON.parse(retryResponse.content);
-          console.log(retryJson, "retryResponse");
-          parsedResponse = outputSchema.parse(retryJson);
-          console.log(parsedResponse, "parsedResponse");
+          const result = transformGptResponse(response.content);
+          parsedResponse = result;
         } catch {
           throw new AppError(
             errorCodes.INVALID_OUTPUT,
@@ -160,6 +146,17 @@ export class MessageService {
       parsedResponse.meta.temperature = params.temperature;
       parsedResponse.meta.response_length = params.response_length;
 
+          // Persist user message
+    await prisma.message.create({
+      data: {
+        chatId: params.chatId,
+        role: "user",
+        content: JSON.stringify({ text: params.prompt }),
+        rawText: params.prompt,
+        tokensIn: response.usage.prompt_tokens,
+        tokensOut: 0,
+      },
+    });
       // Persist assistant message
       await prisma.message.create({
         data: {

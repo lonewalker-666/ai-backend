@@ -42,6 +42,7 @@ export class AIClient {
   }): Promise<ChatResponse> {
     try {
       // --- First attempt: no response_format (Ollama shim + many OSS models dislike it)
+      console.log(params, 'params');
       const primary = await this.client.chat.completions.create({
         model: CONSTANTS.MODEL,
         messages: params.messages,
@@ -51,8 +52,12 @@ export class AIClient {
         stream: false,
       });
 
+      console.log(primary, 'primary');
+
       let choice = primary.choices?.[0];
       let text = choice?.message?.content?.trim() ?? '';
+
+      console.log(text, 'text');
 
       // --- Fallback: if empty, retry with a simplified prompt & last user only
       if (!text) {
@@ -67,6 +72,7 @@ export class AIClient {
           max_tokens: params.max_tokens,
           stream: false,
         });
+        console.log(simplified, 'simplified');
         choice = simplified.choices?.[0];
         text = choice?.message?.content?.trim() ?? '';
       }
@@ -103,7 +109,6 @@ export class AIClient {
         messages: params.messages,
         temperature: params.temperature,
         max_tokens: params.max_tokens,
-        // response_format: { type: 'json_object' }, // <-- remove
         stream: true,
       });
 
